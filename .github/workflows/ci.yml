@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch: {}
   push:
     branches: [main]
   pull_request:
@@ -84,9 +85,11 @@ jobs:
         run: npm ci --prefix web
 
       - name: Build release + installer
+        if: "!(github.event_name == 'push' && github.ref == 'refs/heads/main')"
         run: npm run tauri build
 
       - uses: actions/upload-artifact@v4
+        if: "!(github.event_name == 'push' && github.ref == 'refs/heads/main')"
         with:
           name: readyup-windows-installers
           path: |
@@ -94,19 +97,55 @@ jobs:
             target/release/bundle/msi/*.msi
           if-no-files-found: error
 
-      # Also publish a normal public download link: Actions artifacts
-      # require a GitHub sign-in even on a public repo, which is awkward
-      # for just grabbing the latest build. This rolling "latest" release
-      # is updated in place on every successful main build.
-      - name: Publish "latest" release with the installer
+      # On main, build + sign the installers and publish them as a real
+      # (non-prerelease) GitHub Release tagged with the app version, plus a
+      # `latest.json` manifest so the in-app updater (tauri-plugin-updater)
+      # can discover and verify new versions.
+      - name: Build, sign and publish release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tag_name: latest
-          name: ReadyUp (latest build)
-          body: Automatically published from the latest successful build of `main` (${{ github.sha }}). This is a rolling pre-release, not a stable version.
-          prerelease: true
-          make_latest: false
-          files: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
+          tagName: v__VERSION__
+          releaseName: "ReadyUp v__VERSION__"
+          releaseBody: |
+            See the assets below to download and install this version.
+
+            Built from `main` (${{ github.sha }}).
+          args: --config "{\"bundle\":{\"createUpdaterArtifacts\":true}}"
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+
+      # Every merge to main publishes a release (above), so bump the patch
+      # version right after so the *next* merge gets its own version and
+      # tag instead of colliding with this one. `[skip ci]` stops this push
+      # from triggering another workflow run.
+      - name: Bump patch version for the next release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          IFS='.' read -r major minor patch <<< "$current"
+          next="$major.$minor.$((patch + 1))"
+
+          node -e '
+            const fs = require("fs");
+            const next = process.argv[1];
+            for (const file of ["package.json", "web/package.json", "src-tauri/tauri.conf.json"]) {
+              const json = JSON.parse(fs.readFileSync(file, "utf8"));
+              json.version = next;
+              fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
+            }
+          ' "$next"
+          sed -i "s/^version = \"$current\"/version = \"$next\"/" Cargo.toml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json web/package.json src-tauri/tauri.conf.json Cargo.toml
+          git commit -m "chore: bump version to $next [skip ci]"
+          git push

@@ -1,6 +1,7 @@
 import { api, setFullScreen } from "../api";
 import { getState, navigate, setSettings } from "../store";
 import { setNavigationHandlers } from "../focus";
+import { checkForUpdates, onUpdateStatus, type UpdateStatus } from "../updater";
 import type { AppSettings } from "../types";
 
 export function renderSettings(root: HTMLElement): void {
@@ -54,11 +55,25 @@ export function renderSettings(root: HTMLElement): void {
       </label>
     </section>
 
+    <section class="settings-section">
+      <h2>Updates</h2>
+      <p id="update-status-text" class="field-label">Checking for updates…</p>
+      <button data-focusable class="button" id="check-updates-button">Check for updates</button>
+    </section>
+
     <div class="button-row">
       <button data-focusable class="button primary" id="save-settings">Save settings</button>
     </div>
   `;
   root.appendChild(container);
+
+  const updateStatusText = container.querySelector<HTMLElement>("#update-status-text");
+  onUpdateStatus((status) => {
+    if (updateStatusText) updateStatusText.textContent = describeUpdateStatus(status);
+  });
+  container.querySelector("#check-updates-button")?.addEventListener("click", () => {
+    void checkForUpdates();
+  });
 
   container.querySelector("#back-button")?.addEventListener("click", () => {
     navigate({ name: "library" });
@@ -118,6 +133,22 @@ export function applyUiScale(scale: number): void {
   // is already the base unit for every size in style.css, so adjusting the
   // root font-size rescales the whole UI's layout, not just pixels.
   document.documentElement.style.fontSize = `${scale * 16}px`;
+}
+
+function describeUpdateStatus(status: UpdateStatus): string {
+  switch (status.phase) {
+    case "checking":
+      return "Checking for updates…";
+    case "available":
+      return `Version ${status.version} is available — use the banner to update and restart.`;
+    case "installing":
+      return "Downloading and installing the update…";
+    case "error":
+      return `Couldn't check for updates: ${status.message}`;
+    case "idle":
+    default:
+      return "You're on the latest version.";
+  }
 }
 
 function attr(value: string): string {
