@@ -6,6 +6,7 @@ interface AppStore {
   games: Game[];
   settings: AppSettings | null;
   scanning: boolean;
+  rescanningArt: boolean;
   view: View;
   bigPicture: boolean;
 }
@@ -16,6 +17,7 @@ const state: AppStore = {
   games: [],
   settings: null,
   scanning: false,
+  rescanningArt: false,
   view: { name: "library" },
   bigPicture: false,
 };
@@ -62,6 +64,11 @@ export function setSettings(settings: AppSettings): void {
 
 export function setScanning(value: boolean): void {
   state.scanning = value;
+  notify();
+}
+
+export function setRescanningArt(value: boolean): void {
+  state.rescanningArt = value;
   notify();
 }
 

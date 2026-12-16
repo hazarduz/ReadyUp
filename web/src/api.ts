@@ -22,6 +22,7 @@ export const api = {
   manualAddExecutable: (path: string) => invoke<Game>("manual_add_executable", { path }),
   manualAddFolder: (path: string) => invoke<Game>("manual_add_folder", { path }),
   startScan: () => invoke<void>("start_scan"),
+  rescanArt: () => invoke<void>("rescan_art"),
   launchGame: (id: string) => invoke<void>("launch_game", { id }),
   searchArt: (query: string, assetType: ArtAssetType) =>
     invoke<ArtCandidate[]>("search_art", { query, assetType }),
@@ -47,6 +48,10 @@ export function onGameUpdated(handler: (game: Game) => void): Promise<UnlistenFn
 
 export function onScanComplete(handler: () => void): Promise<UnlistenFn> {
   return listen("scan-complete", () => handler());
+}
+
+export function onArtRescanComplete(handler: () => void): Promise<UnlistenFn> {
+  return listen("art-rescan-complete", () => handler());
 }
 
 export function onNavCommand(handler: (command: NavigationCommand) => void): Promise<UnlistenFn> {

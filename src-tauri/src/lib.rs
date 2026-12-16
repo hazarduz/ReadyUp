@@ -49,6 +49,7 @@ pub fn run() {
             commands::manual_add_executable,
             commands::manual_add_folder,
             commands::start_scan,
+            commands::rescan_art,
             commands::launch_game,
             commands::search_art,
             commands::apply_local_art,
