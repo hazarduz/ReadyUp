@@ -2,6 +2,7 @@ import {
   api,
   onArtRescanComplete,
   onGameFound,
+  onGameRemoved,
   onGameUpdated,
   onNavCommand,
   onScanComplete,
@@ -12,6 +13,7 @@ import { dispatchNavigationCommand, installKeyboardNavigation } from "./focus";
 import {
   getState,
   navigate,
+  removeGame,
   setBigPicture,
   setGames,
   setRescanningArt,
@@ -81,6 +83,7 @@ async function bootstrap(): Promise<void> {
 
   await onGameFound((game) => upsertGame(game));
   await onGameUpdated((game) => upsertGame(game));
+  await onGameRemoved((id) => removeGame(id));
   await onScanComplete(() => setScanning(false));
   await onArtRescanComplete(() => setRescanningArt(false));
 

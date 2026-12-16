@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use readyup_core::{
-    AppSettings, ArtAssetType, ArtCandidate, ArtProvider, ArtSource, Game, GameField,
+    AppSettings, ArtAssetType, ArtCandidate, ArtProvider, ArtSource, Game, GameField, GameSource,
 };
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
@@ -124,6 +124,8 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     let providers = state.metadata_providers().await;
     let art_provider = Arc::new(state.art_provider().await);
 
+    prune_non_game_entries(&app, &repo, &art_cache).await?;
+
     let mut cache = scan_cache_store.load().await.map_err(to_cmd_err)?;
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
 
@@ -190,6 +192,45 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     let scan_result = scan_handle.await.map_err(to_cmd_err)?;
     scan_result.map_err(to_cmd_err)?;
     let _ = app.emit("scan-complete", ());
+    Ok(())
+}
+
+/// Removes already-saved library entries that today's scan heuristics would
+/// now reject — the name denylist and, for registry-sourced entries, the
+/// game-library-path requirement. Both only gate *new* scan hits as they
+/// come in, so without this pass something saved before a filter existed
+/// (or before a list was extended) would stay in the library forever, even
+/// after re-scanning. Only prunes auto-discovered entries — a manually
+/// added game with a name/path that happens to match is left alone, since
+/// the user explicitly chose to add it.
+async fn prune_non_game_entries(
+    app: &AppHandle,
+    repo: &Arc<dyn readyup_core::GameRepository>,
+    art_cache: &readyup_data::ArtCache,
+) -> CmdResult<()> {
+    let games = repo.list().await.map_err(to_cmd_err)?;
+    for game in games {
+        let should_prune = match game.source {
+            GameSource::DriveScan => {
+                readyup_scanning::heuristics::is_excluded_software_name(&game.title)
+            }
+            GameSource::Registry => {
+                readyup_scanning::heuristics::is_excluded_software_name(&game.title)
+                    || (!readyup_scanning::heuristics::is_in_known_game_library(
+                        &game.install_directory,
+                    ) && !readyup_scanning::heuristics::is_in_known_game_library(
+                        &game.executable_path,
+                    ))
+            }
+            _ => false,
+        };
+        if !should_prune {
+            continue;
+        }
+        repo.delete(game.id).await.map_err(to_cmd_err)?;
+        let _ = art_cache.remove_game(game.id).await;
+        let _ = app.emit("game-removed", game.id);
+    }
     Ok(())
 }
 

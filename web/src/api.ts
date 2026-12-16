@@ -46,6 +46,10 @@ export function onGameUpdated(handler: (game: Game) => void): Promise<UnlistenFn
   return listen<Game>("game-updated", (event) => handler(event.payload));
 }
 
+export function onGameRemoved(handler: (id: string) => void): Promise<UnlistenFn> {
+  return listen<string>("game-removed", (event) => handler(event.payload));
+}
+
 export function onScanComplete(handler: () => void): Promise<UnlistenFn> {
   return listen("scan-complete", () => handler());
 }

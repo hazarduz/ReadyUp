@@ -90,6 +90,25 @@ mod imp {
                 .unwrap_or_default()
         };
 
+        // The Uninstall key has no "this is a game" flag, so beyond the
+        // denylist above, require a positive signal: the app has to be
+        // installed somewhere a game storefront's own library would put
+        // it (Steam, Epic, GOG, Battle.net, Ubisoft Connect, or a user's
+        // own "Games" folder). This is the same folder set
+        // `drive_scanner::known_install_roots` scans directly — it cuts
+        // out the bulk of ordinary desktop software (which installs to a
+        // vendor-named Program Files subfolder, not a game-library one)
+        // without needing a games database or a per-app online lookup.
+        // Trade-off: a standalone game installed outside all of those
+        // (common for some indie/DRM-free installers) won't be
+        // auto-discovered this way — the user can still use "Add
+        // executable…"/"Add folder…" for those.
+        if !crate::heuristics::is_in_known_game_library(&install_directory)
+            && !crate::heuristics::is_in_known_game_library(&executable_path)
+        {
+            return None;
+        }
+
         let mut game = Game::new(
             display_name,
             executable_path,
