@@ -84,9 +84,11 @@ jobs:
         run: npm ci --prefix web
 
       - name: Build release + installer
+        if: "!(github.event_name == 'push' && github.ref == 'refs/heads/main')"
         run: npm run tauri build
 
       - uses: actions/upload-artifact@v4
+        if: "!(github.event_name == 'push' && github.ref == 'refs/heads/main')"
         with:
           name: readyup-windows-installers
           path: |
@@ -94,19 +96,27 @@ jobs:
             target/release/bundle/msi/*.msi
           if-no-files-found: error
 
-      # Also publish a normal public download link: Actions artifacts
-      # require a GitHub sign-in even on a public repo, which is awkward
-      # for just grabbing the latest build. This rolling "latest" release
-      # is updated in place on every successful main build.
-      - name: Publish "latest" release with the installer
+      # On main, build + sign the installers and publish them as a real
+      # (non-prerelease) GitHub Release tagged with the app version, plus a
+      # `latest.json` manifest so the in-app updater (tauri-plugin-updater)
+      # can discover and verify new versions. tauri-action no-ops (keeps
+      # the existing release) if a release for this version already
+      # exists, so pushes to main between version bumps don't create or
+      # overwrite releases.
+      - name: Build, sign and publish release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tag_name: latest
-          name: ReadyUp (latest build)
-          body: Automatically published from the latest successful build of `main` (${{ github.sha }}). This is a rolling pre-release, not a stable version.
-          prerelease: true
-          make_latest: false
-          files: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
+          tagName: v__VERSION__
+          releaseName: "ReadyUp v__VERSION__"
+          releaseBody: |
+            See the assets below to download and install this version.
+
+            Built from `main` (${{ github.sha }}).
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

@@ -16,13 +16,15 @@ breakdown, data model, and event flow.
 
 ## Download
 
-Prebuilt Windows installers are published automatically after every
-successful build of `main` — no sign-in required, unlike Actions artifacts:
+Prebuilt Windows installers are published as a GitHub Release whenever the
+app version is bumped on `main` — no sign-in required, unlike Actions
+artifacts:
 
-**[Download the latest build](https://github.com/hazarduz/ReadyUp/releases/tag/latest)**
+**[Download the latest release](https://github.com/hazarduz/ReadyUp/releases/latest)**
 (`.msi` or the `.exe` NSIS installer; either one installs ReadyUp).
 
-This rolling `latest` release is a pre-release build, not a stable version.
+ReadyUp also checks for updates on startup (and from Settings) and can
+download and install new releases in place.
 
 ## Features
 

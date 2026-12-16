@@ -21,6 +21,7 @@ import {
 import { renderDetails } from "./views/details";
 import { renderLibrary } from "./views/library";
 import { applyUiScale, renderSettings } from "./views/settings";
+import { checkForUpdates, installPendingUpdate, onUpdateStatus } from "./updater";
 
 const appRoot = document.getElementById("app");
 if (!appRoot) {
@@ -96,6 +97,39 @@ async function bootstrap(): Promise<void> {
   // show up without the user remembering to click "Scan".
   setScanning(true);
   void api.startScan().finally(() => setScanning(false));
+
+  installUpdateBanner();
+  void checkForUpdates();
+}
+
+function installUpdateBanner(): void {
+  const banner = document.createElement("div");
+  banner.className = "update-banner";
+  banner.hidden = true;
+  document.body.appendChild(banner);
+
+  onUpdateStatus((status) => {
+    if (status.phase === "available") {
+      banner.hidden = false;
+      banner.innerHTML = `
+        <span>A new version of ReadyUp is available (v${status.version}).</span>
+        <button data-focusable class="button primary" id="update-banner-install">Update &amp; restart</button>
+        <button data-focusable class="button ghost" id="update-banner-dismiss">Later</button>
+      `;
+      banner.querySelector("#update-banner-install")?.addEventListener("click", () => {
+        void installPendingUpdate();
+      });
+      banner.querySelector("#update-banner-dismiss")?.addEventListener("click", () => {
+        banner.hidden = true;
+      });
+    } else if (status.phase === "installing") {
+      banner.hidden = false;
+      banner.innerHTML = `<span>Downloading update…</span>`;
+    } else {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+  });
 }
 
 async function toggleFullScreenNow(): Promise<void> {
