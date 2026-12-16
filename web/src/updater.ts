@@ -1,5 +1,10 @@
-import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { invoke } from "@tauri-apps/api/core";
+
+interface UpdateInfo {
+  version: string;
+  notes: string | null;
+  download_url: string;
+}
 
 export type UpdateStatus =
   | { phase: "idle" }
@@ -11,7 +16,7 @@ export type UpdateStatus =
 type Listener = (status: UpdateStatus) => void;
 
 let status: UpdateStatus = { phase: "idle" };
-let pending: Update | null = null;
+let pendingDownloadUrl: string | null = null;
 const listeners = new Set<Listener>();
 
 function setStatus(next: UpdateStatus): void {
@@ -28,11 +33,12 @@ export function onUpdateStatus(listener: Listener): () => void {
 export async function checkForUpdates(): Promise<void> {
   setStatus({ phase: "checking" });
   try {
-    const update = await check();
+    const update = await invoke<UpdateInfo | null>("check_for_update");
     if (update) {
-      pending = update;
-      setStatus({ phase: "available", version: update.version, body: update.body ?? null });
+      pendingDownloadUrl = update.download_url;
+      setStatus({ phase: "available", version: update.version, body: update.notes });
     } else {
+      pendingDownloadUrl = null;
       setStatus({ phase: "idle" });
     }
   } catch (error) {
@@ -41,17 +47,13 @@ export async function checkForUpdates(): Promise<void> {
 }
 
 export async function installPendingUpdate(): Promise<void> {
-  if (!pending) return;
+  if (!pendingDownloadUrl) return;
   setStatus({ phase: "installing" });
   try {
-    await pending.downloadAndInstall();
-    await relaunch();
+    await invoke("download_and_install_update", { downloadUrl: pendingDownloadUrl });
+    // The Rust side quits the app once the installer has launched; if we're
+    // still here, something went wrong (e.g. the app didn't actually exit).
   } catch (error) {
     setStatus({ phase: "error", message: String(error) });
   }
-}
-
-export function dismissUpdate(): void {
-  pending = null;
-  setStatus({ phase: "idle" });
 }
