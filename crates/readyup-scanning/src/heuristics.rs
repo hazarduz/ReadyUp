@@ -104,6 +104,35 @@ pub fn is_excluded_software_name(name: &str) -> bool {
             .any(|frag| lower.contains(frag))
 }
 
+/// Path fragments that mark a directory as belonging to a game storefront's
+/// own library — the same positive signal `drive_scanner::known_install_roots`
+/// scans directly. Shared here so `registry_scanner` can require it too:
+/// the Uninstall registry lists every installed application, and the
+/// denylist above can only ever catch software someone thought to add to
+/// it, so pairing it with "is this even installed somewhere a game
+/// storefront would put it" cuts out most of what's left (utilities, dev
+/// tools, drivers, productivity apps) without needing a games database.
+const GAME_LIBRARY_PATH_FRAGMENTS: [&str; 9] = [
+    "steamapps\\common",
+    "steamapps/common",
+    "epic games",
+    "gog games",
+    "battle.net",
+    "ubisoft game launcher\\games",
+    "ubisoft game launcher/games",
+    "\\games\\",
+    "/games/",
+];
+
+/// True if `path` (an install location or executable path) sits under a
+/// known game storefront's library folder.
+pub fn is_in_known_game_library(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    GAME_LIBRARY_PATH_FRAGMENTS
+        .iter()
+        .any(|frag| lower.contains(frag))
+}
+
 /// Scores how likely a candidate `.exe` is the "real" launch target for a
 /// game installed under `install_dir`, higher is better. Returns `None` for
 /// executables that should be excluded outright (uninstallers, redist
@@ -239,5 +268,26 @@ mod tests {
         assert!(!is_excluded_software_name("Celeste"));
         assert!(!is_excluded_software_name("Assassin's Creed Odyssey"));
         assert!(!is_excluded_software_name("Balatro"));
+    }
+
+    #[test]
+    fn recognizes_known_game_library_paths() {
+        assert!(is_in_known_game_library(
+            r"C:\Program Files (x86)\Steam\steamapps\common\Celeste"
+        ));
+        assert!(is_in_known_game_library(r"D:\Epic Games\Fortnite"));
+        assert!(is_in_known_game_library(r"C:\GOG Games\Cyberpunk 2077"));
+        assert!(is_in_known_game_library(r"C:\Games\Celeste"));
+    }
+
+    #[test]
+    fn does_not_recognize_ordinary_install_paths() {
+        assert!(!is_in_known_game_library(
+            r"C:\Program Files\7-Zip"
+        ));
+        assert!(!is_in_known_game_library(
+            r"C:\Program Files (x86)\Common Files"
+        ));
+        assert!(!is_in_known_game_library(r"C:\Program Files\Git"));
     }
 }

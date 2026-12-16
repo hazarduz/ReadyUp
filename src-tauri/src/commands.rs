@@ -195,13 +195,14 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     Ok(())
 }
 
-/// Removes already-saved library entries that `is_excluded_software_name`
-/// would now reject. The denylist only gates *new* scan hits as they come
-/// in, so without this pass a non-game saved before the filter existed (or
-/// before the list was extended) would stay in the library forever, even
+/// Removes already-saved library entries that today's scan heuristics would
+/// now reject — the name denylist and, for registry-sourced entries, the
+/// game-library-path requirement. Both only gate *new* scan hits as they
+/// come in, so without this pass something saved before a filter existed
+/// (or before a list was extended) would stay in the library forever, even
 /// after re-scanning. Only prunes auto-discovered entries — a manually
-/// added game with a name that happens to match a denylist fragment is
-/// left alone, since the user explicitly chose to add it.
+/// added game with a name/path that happens to match is left alone, since
+/// the user explicitly chose to add it.
 async fn prune_non_game_entries(
     app: &AppHandle,
     repo: &Arc<dyn readyup_core::GameRepository>,
@@ -209,10 +210,21 @@ async fn prune_non_game_entries(
 ) -> CmdResult<()> {
     let games = repo.list().await.map_err(to_cmd_err)?;
     for game in games {
-        if !matches!(game.source, GameSource::Registry | GameSource::DriveScan) {
-            continue;
-        }
-        if !readyup_scanning::heuristics::is_excluded_software_name(&game.title) {
+        let should_prune = match game.source {
+            GameSource::DriveScan => {
+                readyup_scanning::heuristics::is_excluded_software_name(&game.title)
+            }
+            GameSource::Registry => {
+                readyup_scanning::heuristics::is_excluded_software_name(&game.title)
+                    || (!readyup_scanning::heuristics::is_in_known_game_library(
+                        &game.install_directory,
+                    ) && !readyup_scanning::heuristics::is_in_known_game_library(
+                        &game.executable_path,
+                    ))
+            }
+            _ => false,
+        };
+        if !should_prune {
             continue;
         }
         repo.delete(game.id).await.map_err(to_cmd_err)?;
