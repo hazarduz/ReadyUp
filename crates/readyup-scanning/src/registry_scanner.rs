@@ -53,6 +53,14 @@ mod imp {
             return None;
         }
 
+        // The Uninstall key lists every installed application, not just
+        // games — skip well-known non-game software (utilities, runtimes,
+        // browsers, launchers/clients, dev tools) so it doesn't end up in
+        // the library next to actual games.
+        if crate::heuristics::is_excluded_software_name(&display_name) {
+            return None;
+        }
+
         let install_location: String = subkey.get_value("InstallLocation").unwrap_or_default();
         let publisher: Option<String> = subkey.get_value("Publisher").ok();
         let display_icon: String = subkey.get_value("DisplayIcon").unwrap_or_default();

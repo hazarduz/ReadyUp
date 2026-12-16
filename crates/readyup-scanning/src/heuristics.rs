@@ -25,6 +25,85 @@ const EXCLUDED_NAME_FRAGMENTS: [&str; 15] = [
 /// exe.
 const LAUNCHER_NAME_FRAGMENTS: [&str; 4] = ["launcher", "launch", "start", "play"];
 
+/// Program Files subfolder names that are Windows/vendor shared-component
+/// directories rather than application installs — `scan_known_roots` would
+/// otherwise treat any of these as a "game" the moment it contains some
+/// `.exe` (shared redistributable bits, driver helpers, etc), which is how
+/// folders like "Common Files" ended up in the library.
+const EXCLUDED_INSTALL_FOLDER_NAMES: [&str; 13] = [
+    "common files",
+    "common files (x86)",
+    "windowsapps",
+    "windows defender",
+    "windows defender advanced threat protection",
+    "windows mail",
+    "windows media player",
+    "windows multimedia platform",
+    "windows nt",
+    "windows photo viewer",
+    "windows portable devices",
+    "windows sidebar",
+    "internet explorer",
+];
+
+/// Matches an install folder (or registry `DisplayName`) against
+/// well-known non-game software — utilities, runtimes, browsers, dev
+/// tools, launchers/clients, drivers — so it never shows up in the library
+/// as if it were a game. Necessarily a curated, non-exhaustive denylist
+/// (there's no reliable signal that distinguishes "an installed .exe" from
+/// "a game" besides a games database), matched as a substring so it also
+/// catches versioned names like "7-Zip 26.02 (x64)".
+const EXCLUDED_SOFTWARE_NAME_FRAGMENTS: [&str; 38] = [
+    "7-zip",
+    "winrar",
+    "winzip",
+    "notepad++",
+    "vlc media player",
+    "paint.net",
+    "irfanview",
+    "git version",
+    "github desktop",
+    "node.js",
+    "python 3",
+    "microsoft visual c++",
+    "microsoft .net",
+    "microsoft edge",
+    "microsoft edgewebview",
+    "google chrome",
+    "mozilla firefox",
+    "adobe acrobat",
+    "adobe reader",
+    "java 8",
+    "java se",
+    "teamviewer",
+    "anydesk",
+    "zoom",
+    "discord",
+    "slack",
+    "spotify",
+    "epic games launcher",
+    "gog galaxy",
+    "ea app",
+    "origin",
+    "battle.net",
+    "uplay",
+    "ubisoft connect",
+    "directx",
+    "visual studio code",
+    "cmake",
+    "obs studio",
+];
+
+/// True if `name` (a folder name or registry `DisplayName`) matches a
+/// well-known non-game directory/application.
+pub fn is_excluded_software_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    EXCLUDED_INSTALL_FOLDER_NAMES.contains(&lower.as_str())
+        || EXCLUDED_SOFTWARE_NAME_FRAGMENTS
+            .iter()
+            .any(|frag| lower.contains(frag))
+}
+
 /// Scores how likely a candidate `.exe` is the "real" launch target for a
 /// game installed under `install_dir`, higher is better. Returns `None` for
 /// executables that should be excluded outright (uninstallers, redist
@@ -145,5 +224,20 @@ mod tests {
     fn clean_title_strips_shipping_suffix_and_underscores() {
         assert_eq!(clean_title("some_game-Win64-Shipping"), "Some Game");
         assert_eq!(clean_title("hollow_knight"), "Hollow Knight");
+    }
+
+    #[test]
+    fn excludes_known_non_game_folders_and_software() {
+        assert!(is_excluded_software_name("Common Files"));
+        assert!(is_excluded_software_name("Common Files (x86)"));
+        assert!(is_excluded_software_name("7-Zip 26.02 (x64)"));
+        assert!(is_excluded_software_name("Git version 2.47.0"));
+    }
+
+    #[test]
+    fn does_not_exclude_real_games() {
+        assert!(!is_excluded_software_name("Celeste"));
+        assert!(!is_excluded_software_name("Assassin's Creed Odyssey"));
+        assert!(!is_excluded_software_name("Balatro"));
     }
 }
