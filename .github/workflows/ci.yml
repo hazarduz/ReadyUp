@@ -117,6 +117,7 @@ jobs:
             See the assets below to download and install this version.
 
             Built from `main` (${{ github.sha }}).
+          args: --config "{\"bundle\":{\"createUpdaterArtifacts\":true}}"
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
