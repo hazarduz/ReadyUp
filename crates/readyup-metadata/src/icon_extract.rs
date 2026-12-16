@@ -27,7 +27,7 @@ mod imp {
     unsafe fn bitmap_to_rgba(hbitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
         let mut bitmap = BITMAP::default();
         let size = std::mem::size_of::<BITMAP>() as i32;
-        if GetObjectW(hbitmap.into(), size, Some(&mut bitmap as *mut _ as *mut _)) == 0 {
+        if GetObjectW(hbitmap, size, Some(&mut bitmap as *mut _ as *mut _)) == 0 {
             return None;
         }
 
@@ -113,10 +113,10 @@ mod imp {
             };
 
             if !info.hbmColor.is_invalid() {
-                let _ = DeleteObject(info.hbmColor.into());
+                let _ = DeleteObject(info.hbmColor);
             }
             if !info.hbmMask.is_invalid() {
-                let _ = DeleteObject(info.hbmMask.into());
+                let _ = DeleteObject(info.hbmMask);
             }
             let _ = DestroyIcon(large_icon);
 
