@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use readyup_core::{CoreResult, Game, GameSource, ScanCache};
 use walkdir::WalkDir;
 
-use crate::heuristics::{clean_title, score_executable};
+use crate::heuristics::{clean_title, is_excluded_software_name, score_executable};
 
 /// Well-known game install roots, scanned before falling back to a raw
 /// drive walk. Paths that don't exist on this machine are silently skipped.
@@ -34,6 +34,11 @@ pub fn known_install_roots() -> Vec<PathBuf> {
 /// `steamapps/common`) for the most likely launch executable, returning a
 /// `Game` candidate if a plausible one is found.
 pub fn scan_install_dir(install_dir: &Path) -> Option<Game> {
+    let folder_name = install_dir.file_name()?.to_string_lossy();
+    if is_excluded_software_name(&folder_name) {
+        return None;
+    }
+
     let mut best: Option<(i32, PathBuf)> = None;
 
     for entry in WalkDir::new(install_dir)
@@ -56,7 +61,6 @@ pub fn scan_install_dir(install_dir: &Path) -> Option<Game> {
     }
 
     let (_, exe_path) = best?;
-    let folder_name = install_dir.file_name()?.to_string_lossy();
     let title = clean_title(&folder_name);
 
     Some(Game::new(
