@@ -189,6 +189,74 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     Ok(())
 }
 
+/// Re-fetches artwork for every game already in the library. Unlike the
+/// enrichment that runs during `start_scan`, this clears any unlocked art
+/// fields first so a game that previously came up empty (or whose art has
+/// since gone stale) gets a fresh lookup instead of being skipped because
+/// it already has *something* set. Manually-edited art is never touched.
+#[tauri::command]
+pub async fn rescan_art(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let repo = state.repo.clone();
+    let art_cache = state.art_cache.clone();
+    let providers = state.metadata_providers().await;
+    let aggregator = Arc::new(readyup_metadata::MetadataAggregator::new(providers));
+
+    let games = state.repo.list().await.map_err(to_cmd_err)?;
+
+    let mut handles = Vec::with_capacity(games.len());
+    for mut game in games {
+        let app = app.clone();
+        let repo = repo.clone();
+        let art_cache = art_cache.clone();
+        let aggregator = aggregator.clone();
+
+        handles.push(tokio::spawn(async move {
+            for asset_type in ArtAssetType::ALL {
+                let field = match asset_type {
+                    ArtAssetType::Icon => GameField::Icon,
+                    ArtAssetType::Banner => GameField::Banner,
+                    ArtAssetType::BoxArt => GameField::BoxArt,
+                    ArtAssetType::Background => GameField::Background,
+                };
+                if !game.is_field_locked(field) {
+                    game.art.retain(|a| a.asset_type != asset_type);
+                }
+            }
+
+            if !game.is_field_locked(GameField::Icon) {
+                if let Some(bytes) =
+                    readyup_metadata::extract_icon_bytes(&game.executable_path).await
+                {
+                    if let Ok(asset) = art_cache
+                        .import_bytes(
+                            game.id,
+                            ArtAssetType::Icon,
+                            "png",
+                            &bytes,
+                            ArtSource::Extracted,
+                        )
+                        .await
+                    {
+                        game.set_art(asset);
+                    }
+                }
+            }
+
+            aggregator.enrich(&mut game).await;
+
+            let _ = repo.upsert(&game).await;
+            let _ = app.emit("game-updated", &game);
+        }));
+    }
+
+    for handle in handles {
+        let _ = handle.await;
+    }
+
+    let _ = app.emit("art-rescan-complete", ());
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn launch_game(app: AppHandle, state: State<'_, AppState>, id: Uuid) -> CmdResult<()> {
     let mut game = state

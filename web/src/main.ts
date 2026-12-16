@@ -1,5 +1,6 @@
 import {
   api,
+  onArtRescanComplete,
   onGameFound,
   onGameUpdated,
   onNavCommand,
@@ -13,6 +14,7 @@ import {
   navigate,
   setBigPicture,
   setGames,
+  setRescanningArt,
   setScanning,
   setSettings,
   subscribe,
@@ -79,6 +81,7 @@ async function bootstrap(): Promise<void> {
   await onGameFound((game) => upsertGame(game));
   await onGameUpdated((game) => upsertGame(game));
   await onScanComplete(() => setScanning(false));
+  await onArtRescanComplete(() => setRescanningArt(false));
 
   const [games, settings] = await Promise.all([api.getLibrary(), api.getSettings()]);
   setGames(games);
