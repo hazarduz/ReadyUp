@@ -62,6 +62,8 @@ jobs:
     name: Build Windows installer
     runs-on: windows-latest
     needs: lint-and-test
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -91,3 +93,20 @@ jobs:
             target/release/bundle/nsis/*.exe
             target/release/bundle/msi/*.msi
           if-no-files-found: error
+
+      # Also publish a normal public download link: Actions artifacts
+      # require a GitHub sign-in even on a public repo, which is awkward
+      # for just grabbing the latest build. This rolling "latest" release
+      # is updated in place on every successful main build.
+      - name: Publish "latest" release with the installer
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ReadyUp (latest build)
+          body: Automatically published from the latest successful build of `main` (${{ github.sha }}). This is a rolling pre-release, not a stable version.
+          prerelease: true
+          make_latest: false
+          files: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
