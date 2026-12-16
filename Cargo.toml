@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/readyup-core",
+    "crates/readyup-data",
+    "crates/readyup-scanning",
+    "crates/readyup-metadata",
+    "crates/readyup-input",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["ReadyUp contributors"]
+license = "MIT"
+
+[workspace.dependencies]
+readyup-core = { path = "crates/readyup-core" }
+readyup-data = { path = "crates/readyup-data" }
+readyup-scanning = { path = "crates/readyup-scanning" }
+readyup-metadata = { path = "crates/readyup-metadata" }
+readyup-input = { path = "crates/readyup-input" }
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.10", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "1.0"
+anyhow = "1.0"
+tokio = { version = "1.40", features = ["rt-multi-thread", "macros", "time", "sync", "fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+async-trait = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

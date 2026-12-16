@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
-  <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <AssemblyName>ReadyUp.Core</AssemblyName>
-    <RootNamespace>ReadyUp.Core</RootNamespace>
-  </PropertyGroup>
-
-</Project>
