@@ -1,5 +1,6 @@
 mod commands;
 mod state;
+mod updater;
 
 use tauri::{Emitter, Manager};
 
@@ -14,8 +15,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // Built synchronously (blocking the setup hook, not the UI
             // thread's event loop) so every command handler can assume
@@ -56,6 +55,8 @@ pub fn run() {
             commands::search_art,
             commands::apply_local_art,
             commands::apply_remote_art,
+            updater::check_for_update,
+            updater::download_and_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ReadyUp");

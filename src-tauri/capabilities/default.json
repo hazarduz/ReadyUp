@@ -10,8 +10,6 @@
     "core:event:allow-listen",
     "core:event:allow-emit",
     "dialog:allow-open",
-    "opener:default",
-    "updater:default",
-    "process:allow-restart"
+    "opener:default"
   ]
 }

@@ -97,17 +97,15 @@ jobs:
             target/release/bundle/msi/*.msi
           if-no-files-found: error
 
-      # On main, build + sign the installers and publish them as a real
-      # (non-prerelease) GitHub Release tagged with the app version, plus a
-      # `latest.json` manifest so the in-app updater (tauri-plugin-updater)
-      # can discover and verify new versions.
-      - name: Build, sign and publish release
+      # On main, build the installers and publish them as a real
+      # (non-prerelease) GitHub Release tagged with the app version. The
+      # in-app updater just hits the GitHub Releases API over HTTPS and
+      # downloads the .msi asset directly — no signing keypair needed.
+      - name: Build and publish release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: "ReadyUp v__VERSION__"
@@ -115,10 +113,8 @@ jobs:
             See the assets below to download and install this version.
 
             Built from `main` (${{ github.sha }}).
-          args: --config "{\"bundle\":{\"createUpdaterArtifacts\":true}}"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
 
       # Every merge to main publishes a release (above), so bump the patch
       # version right after so the *next* merge gets its own version and
