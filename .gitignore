@@ -1,30 +1,22 @@
-# Build outputs
-[Bb]in/
-[Oo]bj/
-[Oo]ut/
-publish/
+# Rust
+/target/
+**/target/
+Cargo.lock.bak
 
-# Visual Studio
+# Node / web front end
+web/node_modules/
+web/dist/
+node_modules/
+
+# Tauri
+src-tauri/gen/
+src-tauri/target/
+
+# Editors / IDEs
 .vs/
-*.user
-*.suo
-*.userosscache
-*.sln.docstates
-
-# Rider / JetBrains
-.idea/
-
-# VS Code
 .vscode/
-
-# NuGet
-*.nupkg
-**/packages/*
-!**/packages/build/
-
-# Test results
-TestResults/
-*.trx
+.idea/
+*.user
 
 # OS files
 .DS_Store

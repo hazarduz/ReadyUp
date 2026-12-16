@@ -1,73 +1,93 @@
 # ReadyUp
 
 A modern, Steam Big Picture–style video game launcher for Windows, built on
-.NET 8 and WPF. ReadyUp scans your drives and the registry for installed
-games (plus manual add), fetches and lets you edit metadata and box
-art/banners/icons/backgrounds, and is fully navigable with keyboard, mouse,
-or a gamepad in both windowed and full-screen modes.
+**Rust** and **Tauri 2** with a TypeScript/Vite front end. ReadyUp scans your
+drives and the registry for installed games (plus manual add), fetches and
+lets you edit metadata and box art/banners/icons/backgrounds, and is fully
+navigable with keyboard, mouse, or a gamepad in both windowed and full-screen
+("Big Picture") modes.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full module
 breakdown, data model, and event flow.
+
+> This is a from-scratch Rust + Tauri rewrite of the original .NET/WPF
+> ReadyUp. The domain model and feature set carry over; the implementation
+> and UI do not.
 
 ## Features
 
 - **Game discovery** — scans known install roots (Steam/Epic/GOG/Battle.net/
   Program Files/custom folders), the Windows Uninstall registry, and
   optionally a depth-limited raw drive walk; plus manual add by exe or folder.
-- **Metadata** — automatic title cleanup, icon extraction, and optional
+- **Metadata** — icon extraction from the game's executable, and optional
   online enrichment (IGDB descriptions/publisher/developer, SteamGridDB art),
   all merged without ever overwriting a field you've manually edited.
-- **Game-art replacement** — right-click a tile (desktop) or hold **Y**
-  (gamepad, full-screen) to browse a local image or search SteamGridDB for
-  icons, banners, box art, and backgrounds — the same flow as the
-  SteamGridDB Decky plugin.
-- **Windowed + full-screen ("Big Picture")** modes with a smooth transition,
-  toggled via Alt+Enter, a toolbar button, or Start (full-screen → windowed).
-- **Full controller support** — D-pad/stick navigation with key-repeat, A to
-  select, B to back out, Y for game options, Start for the main menu — all
-  routed through WPF's native focus system so keyboard, mouse, and gamepad
-  stay in sync.
-- **Manual UI scaling** (0.75×–1.5×) via a settings slider, applied through a
-  `LayoutTransform` so it composes correctly with per-monitor DPI and stays
-  crisp at 120 Hz+ refresh rates.
+- **Game-art replacement** — right-click a tile (desktop) or press **Y**
+  (gamepad) to open *Change Game Art* with tabs for icon/banner/box
+  art/background — browse a local file or search SteamGridDB.
+- **Windowed + full-screen ("Big Picture")** modes, toggled via Alt+Enter,
+  the Settings page, or Start (full-screen → windowed, gamepad).
+- **Full controller support** — D-pad/stick directional navigation with
+  key-repeat, A to select, B to back out, Y for game options, Start for the
+  main menu — routed through the same roving-focus model the keyboard and
+  mouse use, so all three input methods stay in sync.
+- **Manual UI scaling** (0.75×–1.5×) via a settings slider.
 
-## Solution layout
+## Project layout
 
 ```
-ReadyUp.sln
-Directory.Build.props        Shared TargetFramework/Nullable/LangVersion for every project
+Cargo.toml                   Rust workspace root
+crates/
+  readyup-core/               Domain models + service traits (no I/O, no platform APIs)
+  readyup-data/                SQLite library DB, JSON settings/scan-cache, art cache
+  readyup-scanning/            Drive scanner, Windows registry scanner, executable heuristics, manual add
+  readyup-metadata/            Icon extraction, SteamGridDB + IGDB providers, aggregator
+  readyup-input/               Gamepad polling (gilrs, Windows-only) -> NavigationCommand
+src-tauri/                     Tauri app: commands, app state, composition root
+web/                           Vite + TypeScript front end (library grid, details, settings, art picker)
 docs/
-  ARCHITECTURE.md            Full architecture writeup
-src/
-  ReadyUp.Core/               Domain models + service interfaces + orchestration (no Windows-only APIs)
-  ReadyUp.Data/                SQLite library DB, JSON settings/scan-cache, art cache
-  ReadyUp.Scanning/            Drive scanner, registry scanner, executable heuristics, manual add
-  ReadyUp.Metadata/            Local heuristics, icon extraction, SteamGridDB + IGDB providers, aggregator
-  ReadyUp.Input/                XInput wrapper, gamepad polling, gamepad → navigation-command mapping
-  ReadyUp.App/                 WPF shell: windows, view models, controls, theming, DI composition root
+  ARCHITECTURE.md              Full architecture writeup
 ```
 
-Dependencies flow one way: `ReadyUp.App` → `{Input, Metadata, Scanning, Data}`
-→ `ReadyUp.Core`. Scanning/Metadata/Input have no dependency on the UI, so
-they're reusable if the shell is ever ported to WinUI 3.
+Dependencies flow one way: `src-tauri` → `{readyup-data, readyup-scanning,
+readyup-metadata, readyup-input}` → `readyup-core`. The web front end talks
+to `src-tauri` exclusively through Tauri `invoke()` commands and
+`listen()` events — it has no direct access to the filesystem or network
+beyond what Tauri's plugin permission system (`src-tauri/capabilities/`)
+grants.
+
+Windows-only code (registry scanning, icon extraction, gamepad polling) is
+behind `cfg(windows)` with cross-platform stubs, so the whole workspace
+builds, lints, and unit-tests on any OS; only the Windows build is a fully
+functional application (the gamepad/registry/icon-extraction pieces
+no-op elsewhere, by design).
 
 ## Requirements
 
-- Windows 10/11 (x64)
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Visual Studio 2022 17.9+ (or `dotnet` CLI) with the **.NET Desktop
-  Development** workload for WPF designer support
+- Windows 10/11 (x64) to run the built app.
+- [Rust](https://www.rust-lang.org/tools/install) (stable toolchain).
+- [Node.js](https://nodejs.org/) 20+ and npm, for the front end.
+- The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
+  your platform (on Windows: the WebView2 runtime, which ships with modern
+  Windows 10/11, and the MSVC build tools).
 
 ## Building & running
 
 ```powershell
-dotnet restore ReadyUp.sln
-dotnet build ReadyUp.sln -c Debug
-dotnet run --project src\ReadyUp.App\ReadyUp.App.csproj
+npm install                 # installs the Tauri CLI at the repo root
+npm --prefix web install    # installs the front-end dependencies
+
+npm run tauri dev           # dev mode: hot-reloading front end + debug build
+npm run tauri build         # release build + installer (NSIS/MSI) under target/release/bundle
 ```
 
-Or open `ReadyUp.sln` in Visual Studio and press F5 (`ReadyUp.App` is the
-startup project).
+Or work on the pieces independently:
+
+```powershell
+cargo check --workspace     # type-check every crate (works on any OS)
+cargo test --workspace      # run unit tests
+cargo clippy --workspace --all-targets
+```
 
 On first run ReadyUp creates `%LOCALAPPDATA%\ReadyUp\` for its library
 database (`library.db`), settings (`settings.json`), scan cache
@@ -76,7 +96,7 @@ database (`library.db`), settings (`settings.json`), scan cache
 ### Optional online providers
 
 Both are optional — the app is fully usable offline via local heuristics
-(title cleanup + icon extraction). Configure keys in **Settings**:
+(icon extraction). Configure keys in **Settings**:
 
 - **SteamGridDB** — art search (banners/box art/backgrounds/icons). Get a
   free API key at steamgriddb.com (account → Preferences → API).
@@ -86,14 +106,16 @@ Both are optional — the app is fully usable offline via local heuristics
 
 ## Key dependencies
 
-| Project | Package | Purpose |
-|---|---|---|
-| ReadyUp.Data | `Microsoft.Data.Sqlite` | Library database |
-| ReadyUp.Scanning | `Microsoft.Win32.Registry` | Uninstall-key scanning |
-| ReadyUp.Metadata | `System.Drawing.Common` | Executable icon extraction |
-| ReadyUp.App | `CommunityToolkit.Mvvm` | MVVM (ObservableObject/RelayCommand source generators) |
-| ReadyUp.App | `Microsoft.Extensions.DependencyInjection` | Composition root |
-| ReadyUp.App | `Microsoft.Extensions.Http` | `IHttpClientFactory` for the art/metadata providers |
+| Crate/package | Purpose |
+|---|---|
+| `rusqlite` (bundled) | Library database |
+| `winreg` (Windows only) | Uninstall-key registry scanning |
+| `windows` (Windows only) | Executable icon extraction (`ExtractIconExW`) |
+| `image` | PNG encode/decode for extracted icons and art |
+| `gilrs` (Windows only) | Gamepad polling |
+| `reqwest` | SteamGridDB/IGDB HTTP clients |
+| `tauri` 2 + `tauri-plugin-dialog`/`tauri-plugin-opener` | App shell, native file/folder picker |
+| `@tauri-apps/api` | Front-end bindings to Tauri commands/events |
 
 ## Controller reference
 
@@ -102,8 +124,8 @@ Both are optional — the app is fully usable offline via local heuristics
 | D-Pad / Left Stick | Navigate |
 | A | Select / Launch |
 | B | Back / Close overlay |
-| Y | Open game options (Change Game Art, Favorite, Remove) |
-| Start | Open main menu |
+| Y | Open game options (Change Game Art) |
+| Start | Open main menu (windowed) / exit Big Picture (full-screen) |
 | Alt+Enter (keyboard) | Toggle windowed ⇄ full-screen |
 
 ## Roadmap
