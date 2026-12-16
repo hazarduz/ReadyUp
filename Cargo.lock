@@ -2900,7 +2900,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "readyup-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2924,7 +2924,7 @@ dependencies = [
 
 [[package]]
 name = "readyup-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2935,7 +2935,7 @@ dependencies = [
 
 [[package]]
 name = "readyup-data"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2952,7 +2952,7 @@ dependencies = [
 
 [[package]]
 name = "readyup-input"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "gilrs",
  "readyup-core",
@@ -2962,7 +2962,7 @@ dependencies = [
 
 [[package]]
 name = "readyup-metadata"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -2980,7 +2980,7 @@ dependencies = [
 
 [[package]]
 name = "readyup-scanning"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "chrono",

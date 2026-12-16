@@ -7,14 +7,18 @@ use crate::heuristics::{clean_title, is_excluded_software_name, score_executable
 
 /// Well-known game install roots, scanned before falling back to a raw
 /// drive walk. Paths that don't exist on this machine are silently skipped.
+///
+/// Deliberately *not* included: the plain `Program Files`/`Program Files
+/// (x86)` roots. Walking those treats every installed desktop application
+/// as a game candidate — that's how utilities and shared Windows
+/// components (7-Zip, "Common Files", ...) ended up in the library. Game
+/// storefronts' own dedicated library folders (Steam's `steamapps/common`,
+/// Epic Games, GOG Games, a user's `Games` folder) are a much stronger
+/// positive signal that a subfolder is actually a game install, so only
+/// those are scanned here; `registry_scanner` (with its own denylist)
+/// remains the fallback for games installed elsewhere.
 pub fn known_install_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    let program_files = std::env::var("ProgramFiles").unwrap_or_else(|_| "C:/Program Files".into());
-    let program_files_x86 =
-        std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:/Program Files (x86)".into());
-
-    roots.push(PathBuf::from(&program_files));
-    roots.push(PathBuf::from(&program_files_x86));
     for drive in ["C", "D", "E", "F"] {
         roots.push(PathBuf::from(format!(
             "{drive}:/SteamLibrary/steamapps/common"
