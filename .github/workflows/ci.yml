@@ -99,10 +99,7 @@ jobs:
       # On main, build + sign the installers and publish them as a real
       # (non-prerelease) GitHub Release tagged with the app version, plus a
       # `latest.json` manifest so the in-app updater (tauri-plugin-updater)
-      # can discover and verify new versions. tauri-action no-ops (keeps
-      # the existing release) if a release for this version already
-      # exists, so pushes to main between version bumps don't create or
-      # overwrite releases.
+      # can discover and verify new versions.
       - name: Build, sign and publish release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: tauri-apps/tauri-action@v0
@@ -121,3 +118,33 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+
+      # Every merge to main publishes a release (above), so bump the patch
+      # version right after so the *next* merge gets its own version and
+      # tag instead of colliding with this one. `[skip ci]` stops this push
+      # from triggering another workflow run.
+      - name: Bump patch version for the next release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          IFS='.' read -r major minor patch <<< "$current"
+          next="$major.$minor.$((patch + 1))"
+
+          node -e '
+            const fs = require("fs");
+            const next = process.argv[1];
+            for (const file of ["package.json", "web/package.json", "src-tauri/tauri.conf.json"]) {
+              const json = JSON.parse(fs.readFileSync(file, "utf8"));
+              json.version = next;
+              fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
+            }
+          ' "$next"
+          sed -i "s/^version = \"$current\"/version = \"$next\"/" Cargo.toml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json web/package.json src-tauri/tauri.conf.json Cargo.toml
+          git commit -m "chore: bump version to $next [skip ci]"
+          git push
