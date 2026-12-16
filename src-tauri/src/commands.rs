@@ -122,6 +122,7 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     let art_cache = state.art_cache.clone();
     let scan_cache_store = state.scan_cache_store.clone();
     let providers = state.metadata_providers().await;
+    let art_provider = Arc::new(state.art_provider().await);
 
     let mut cache = scan_cache_store.load().await.map_err(to_cmd_err)?;
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
@@ -152,6 +153,7 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
         let repo = repo.clone();
         let art_cache = art_cache.clone();
         let aggregator = aggregator.clone();
+        let art_provider = art_provider.clone();
         let game_id = game.id;
         let exe_path = game.executable_path.clone();
         tokio::spawn(async move {
@@ -177,6 +179,8 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
                     }
                 }
 
+                fetch_remote_art((*art_provider).as_ref(), &art_cache, &mut current).await;
+
                 let _ = repo.upsert(&current).await;
                 let _ = app.emit("game-updated", &current);
             }
@@ -187,6 +191,63 @@ pub async fn start_scan(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     scan_result.map_err(to_cmd_err)?;
     let _ = app.emit("scan-complete", ());
     Ok(())
+}
+
+/// Fills in any still-missing (and unlocked) art fields from SteamGridDB,
+/// taking the first search hit for each asset type. IGDB only ever supplies
+/// text metadata (see `IgdbProvider::enrich`, which always returns an empty
+/// `art` vec), so without this step automatic enrichment — both the initial
+/// scan and `rescan_art` — never produces box art, banners or backgrounds,
+/// only the executable icon pulled via `extract_icon_bytes`. This mirrors
+/// `apply_remote_art`'s download/import, but picks the top match
+/// automatically instead of presenting candidates for the user to choose,
+/// and (unlike a manual pick) does not lock the field, so a later manual
+/// edit or re-scan can still replace it.
+async fn fetch_remote_art(
+    art_provider: Option<&readyup_metadata::SteamGridDbProvider>,
+    art_cache: &readyup_data::ArtCache,
+    game: &mut Game,
+) {
+    let Some(provider) = art_provider else {
+        return;
+    };
+
+    for asset_type in ArtAssetType::ALL {
+        let field = match asset_type {
+            ArtAssetType::Icon => GameField::Icon,
+            ArtAssetType::Banner => GameField::Banner,
+            ArtAssetType::BoxArt => GameField::BoxArt,
+            ArtAssetType::Background => GameField::Background,
+        };
+        if game.is_field_locked(field) || game.art_of(asset_type).is_some() {
+            continue;
+        }
+
+        let Ok(candidates) = provider.search(&game.title, asset_type).await else {
+            continue;
+        };
+        let Some(candidate) = candidates.into_iter().next() else {
+            continue;
+        };
+        let Ok(response) = reqwest::get(&candidate.full_url).await else {
+            continue;
+        };
+        let Ok(bytes) = response.bytes().await else {
+            continue;
+        };
+        if let Ok(asset) = art_cache
+            .import_remote(
+                game.id,
+                asset_type,
+                &candidate.full_url,
+                &bytes,
+                ArtSource::SteamGridDb,
+            )
+            .await
+        {
+            game.set_art(asset);
+        }
+    }
 }
 
 /// Re-fetches artwork for every game already in the library. Unlike the
@@ -200,6 +261,7 @@ pub async fn rescan_art(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     let art_cache = state.art_cache.clone();
     let providers = state.metadata_providers().await;
     let aggregator = Arc::new(readyup_metadata::MetadataAggregator::new(providers));
+    let art_provider = Arc::new(state.art_provider().await);
 
     let games = state.repo.list().await.map_err(to_cmd_err)?;
 
@@ -209,6 +271,7 @@ pub async fn rescan_art(app: AppHandle, state: State<'_, AppState>) -> CmdResult
         let repo = repo.clone();
         let art_cache = art_cache.clone();
         let aggregator = aggregator.clone();
+        let art_provider = art_provider.clone();
 
         handles.push(tokio::spawn(async move {
             for asset_type in ArtAssetType::ALL {
@@ -243,6 +306,7 @@ pub async fn rescan_art(app: AppHandle, state: State<'_, AppState>) -> CmdResult
             }
 
             aggregator.enrich(&mut game).await;
+            fetch_remote_art((*art_provider).as_ref(), &art_cache, &mut game).await;
 
             let _ = repo.upsert(&game).await;
             let _ = app.emit("game-updated", &game);
