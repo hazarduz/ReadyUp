@@ -14,7 +14,6 @@ version = "0.1.0"
 edition = "2021"
 authors = ["ReadyUp contributors"]
 license = "MIT"
-repository = "https://github.com/hazarduz/ReadyUp"
 
 [workspace.dependencies]
 readyup-core = { path = "crates/readyup-core" }

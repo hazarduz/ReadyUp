@@ -65,7 +65,7 @@ mod imp {
         }
 
         // Windows DIBs are BGRA; swap to RGBA for the `image` crate.
-        for px in buffer.chunks_exact_mut(4) {
+        for px in buffer.as_chunks_mut::<4>().0 {
             px.swap(0, 2);
         }
 
@@ -97,7 +97,12 @@ mod imp {
                     // zero it out where the mask marks transparency.
                     if let Some((mw, mh, mask)) = bitmap_to_rgba(info.hbmMask) {
                         if mw == w && mh == h {
-                            for (px, maskpx) in rgba.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
+                            for (px, maskpx) in rgba
+                                .as_chunks_mut::<4>()
+                                .0
+                                .iter_mut()
+                                .zip(mask.as_chunks::<4>().0.iter())
+                            {
                                 if maskpx[0] > 0 && px[3] == 0 {
                                     px[3] = 0;
                                 } else if px[3] == 0 {
