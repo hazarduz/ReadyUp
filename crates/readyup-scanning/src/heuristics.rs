@@ -282,9 +282,7 @@ mod tests {
 
     #[test]
     fn does_not_recognize_ordinary_install_paths() {
-        assert!(!is_in_known_game_library(
-            r"C:\Program Files\7-Zip"
-        ));
+        assert!(!is_in_known_game_library(r"C:\Program Files\7-Zip"));
         assert!(!is_in_known_game_library(
             r"C:\Program Files (x86)\Common Files"
         ));
