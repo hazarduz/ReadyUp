@@ -14,6 +14,16 @@ breakdown, data model, and event flow.
 > ReadyUp. The domain model and feature set carry over; the implementation
 > and UI do not.
 
+## Download
+
+Prebuilt Windows installers are published automatically after every
+successful build of `main` — no sign-in required, unlike Actions artifacts:
+
+**[Download the latest build](https://github.com/hazarduz/ReadyUp/releases/tag/latest)**
+(`.msi` or the `.exe` NSIS installer; either one installs ReadyUp).
+
+This rolling `latest` release is a pre-release build, not a stable version.
+
 ## Features
 
 - **Game discovery** — scans known install roots (Steam/Epic/GOG/Battle.net/
